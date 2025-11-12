@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AQA Food Prep & Nutrition — Revision Game</title>
+<style>
+  :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;line-height:1.4}
+  body{max-width:980px;margin:20px auto;padding:18px;background:#fff;border-radius:10px;border:1px solid #eee}
+  h1,h2{margin:6px 0 12px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  select,input[type=checkbox]{padding:6px;border:1px solid #ccc;border-radius:6px}
+  button{background:#0b6ef6;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+  button.secondary{background:#666}
+  .card{padding:12px;border:1px dashed #ddd;border-radius:8px;margin-bottom:12px}
+  .question{font-weight:700;margin-bottom:8px}
+  .answers{display:grid;gap:8px}
+  .answer{padding:8px;border-radius:8px;border:1px solid #ddd;cursor:pointer;background:#fafafa}
+  .answer.correct{border-color:green;background:#e6ffe6}
+  .answer.wrong{border-color:red;background:#ffe6e6}
+  .hidden{display:none}
+  .scoreline{font-weight:700;margin-top:8px}
+  .topic-badge{display:inline-block;background:#eee;padding:4px 8px;border-radius:12px;margin-right:6px;font-size:12px}
+  .footer{font-size:13px;color:#444;margin-top:14px}
+  .match-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .match-item{padding:8px;border-radius:8px;border:1px solid #ddd;background:#fafafa;cursor:grab}
+  .timer{font-weight:700}
+  .explain{margin-top:8px;padding:8px;background:#f7f7f7;border-radius:8px;border:1px solid #eee}
+</style>
+</head>
+<body>
+<h1>AQA Food Preparation & Nutrition — Revision Game</h1>
+<p>Play quick rounds of multiple-choice and matching questions mapped to AQA GCSE Food Preparation & Nutrition topics (food science, nutrition, safety, choice, provenance, practical skills).</p>
+
+<div class="controls card">
+  <label>Choose mode:
+    <select id="mode">
+      <option value="quiz">Multiple-choice quiz</option>
+      <option value="match">Match-up (terms ↔ definitions)</option>
+      <option value="speed">Speed round (30s)</option>
+    </select>
+  </label>
+
+  <label>Topic:
+    <select id="topic">
+      <option value="all">All topics</option>
+      <option value="nutrition">Food, nutrition & health</option>
+      <option value="science">Food science</option>
+      <option value="safety">Food safety</option>
+      <option value="choice">Food choice</option>
+      <option value="provenance">Food provenance</option>
+      <option value="skills">Food preparation skills</option>
+    </select>
+  </label>
+
+  <label>Questions:
+    <select id="num">
+      <option>10</option><option>15</option><option>20</option>
+    </select>
+  </label>
+
+  <button id="start">Start game</button>
+  <button id="shuffle" class="secondary">Shuffle questions</button>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+    <span class="timer hidden" id="timer">30</span>
+  </div>
+</div>
+
+<div id="gameArea"></div>
+
+<div class="footer">
+  <small>Based on AQA GCSE Food Preparation & Nutrition (8585) subject-content (topics: <span class="topic-badge">food, nutrition & health</span><span class="topic-badge">food science</span><span class="topic-badge">food safety</span><span class="topic-badge">food choice</span><span class="topic-badge">food provenance</span>). For full spec see AQA. </small>
+</div>
+
+<script>
+// QUESTION BANK: each question has: id, topic, type, question, options (for quiz), answer, explanation
+const qbank = [
+  {id:1, topic:'nutrition', type:'mc', question:'Which macronutrient provides the most energy per gram?', options:['Protein','Fat','Carbohydrate','Fibre'], answer:'Fat', explanation:'Fat provides ~9 kcal/g, compared with carbohydrates and protein ~4 kcal/g.'},
+  {id:2, topic:'nutrition', type:'mc', question:'Which vitamin is important for calcium absorption and bone health?', options:['Vitamin A','Vitamin C','Vitamin D','Vitamin K'], answer:'Vitamin D', explanation:'Vitamin D increases calcium absorption from the gut.'},
+  {id:3, topic:'nutrition', type:'mc', question:'Which mineral is essential for healthy blood (haemoglobin)?', options:['Iron','Calcium','Sodium','Zinc'], answer:'Iron', explanation:'Iron is needed to make haemoglobin for oxygen transport.'},
+  {id:4, topic:'science', type:'mc', question:'What happens when egg proteins coagulate?', options:['They dissolve','They form a gel/solid','They evaporate','They caramelise'], answer:'They form a gel/solid', explanation:'Coagulation is when proteins denature and link, creating a firmer structure (e.g., set custard).'},
+  {id:5, topic:'science', type:'mc', question:'Which process causes bread to rise?', options:['Emulsification','Aeration (CO₂ from yeast)','Denaturation','Caramelisation'], answer:'Aeration (CO₂ from yeast)', explanation:'Yeast ferments sugars producing CO₂ which expands gas cells in dough.'},
+  {id:6, topic:'safety', type:'mc', question:'At what minimum core temperature should poultry be cooked to be safe?', options:['63°C','70°C','75°C','85°C'], answer:'75°C', explanation:'Poultry should reach a minimum core temperature of 75°C to kill pathogens.'},
+  {id:7, topic:'safety', type:'mc', question:'Which is the correct order to avoid cross-contamination?', options:['Raw then ready-to-eat','Ready-to-eat then raw','Cooked then raw','Any order is fine'], answer:'Ready-to-eat then raw', explanation:'Handle ready-to-eat foods before raw to reduce cross-contamination risk.'},
+  {id:8, topic:'choice', type:'mc', question:'Which factor is NOT usually considered when choosing food?', options:['Culture','Religion','Food provenance','Astrology'], answer:'Astrology', explanation:'Astrology is not a typical factor affecting food choice.'},
+  {id:9, topic:'provenance', type:'mc', question:'What does "food provenance" refer to?', options:['The cost of food','Where and how food is produced','How it tastes','How to cook it'], answer:'Where and how food is produced', explanation:'Provenance covers origin, farming methods, environmental impact.'},
+  {id:10, topic:'skills', type:'mc', question:'Which chopping board colour is commonly recommended for raw meat to reduce cross-contamination?', options:['Green','Red','Blue','Yellow'], answer:'Red', explanation:'Red is often used for raw meat; boards are colour-coded to lower cross-contamination.'},
+  {id:11, topic:'science', type:'mc', question:'What is gelatinisation?', options:['Breaking down of fats','Swelling of starch granules when heated with water','Protein setting','Emulsification of oil & water'], answer:'Swelling of starch granules when heated with water', explanation:'Starch granules absorb water and swell, thickening sauces.'},
+  {id:12, topic:'nutrition', type:'mc', question:'Which nutrient helps build and repair body tissues?', options:['Carbohydrate','Protein','Fat','Fibre'], answer:'Protein', explanation:'Proteins supply amino acids used for growth and repair.'},
+  {id:13, topic:'safety', type:'mc', question:'Which practice best prevents bacterial growth in the fridge?', options:['Keep at 8–10°C','Store raw and ready-to-eat together','Keep at or below 5°C','Leave cooked food uncovered'], answer:'Keep at or below 5°C', explanation:'Fridge temperatures at or below 5°C slow bacterial growth.'},
+  {id:14, topic:'choice', type:'mc', question:'Which is an environmental reason someone might choose seasonal produce?', options:['Longer shelf life','Lower carbon footprint','More additives','Higher salt content'], answer:'Lower carbon footprint', explanation:'Seasonal/local produce often reduces transport emissions.'},
+  {id:15, topic:'provenance', type:'mc', question:'Which label indicates farming without synthetic pesticides or fertilisers?', options:['Fairtrade','Organic','RSPCA Assured','Red Tractor'], answer:'Organic', explanation:'Organic standards restrict synthetic pesticides and fertilisers.'},
+  {id:16, topic:'skills', type:'mc', question:'What is the safe technique when using a knife?', options:['Claw grip for the non-cutting hand','Hold finger on blade tip','Cut towards yourself','Use open palm to hold food'], answer:'Claw grip for the non-cutting hand', explanation:'The "claw" keeps fingertips tucked in and reduces cuts.'},
+  {id:17, topic:'science', type:'mc', question:'Which reaction causes browning on a steak surface?', options:['Maillard reaction','Gelatinisation','Denaturation','Emulsification'], answer:'Maillard reaction', explanation:'The Maillard reaction between amino acids and reducing sugars gives browning and flavour.'},
+  {id:18, topic:'nutrition', type:'mc', question:'Which is a source of complex carbohydrate?', options:['White sugar','Brown rice','Coca-Cola','Butter'], answer:'Brown rice', explanation:'Complex carbs include starches found in wholegrains, cereals and potatoes.'},
+  {id:19, topic:'safety', type:'mc', question:'Which is a common food allergen?', options:['Wheat','Lettuce','Water','Salt'], answer:'Wheat', explanation:'Wheat is one of the 14 major allergens recognized in food labelling.'},
+  {id:20, topic:'choice', type:'mc', question:'Which method is best for sensory evaluation to compare two products?', options:['Triangle test','Guess the ingredient','Cooking both to different temps','Only one sample'], answer:'Triangle test', explanation:'The triangle test is a controlled sensory method to detect differences.'},
+
+  // Match items (type 'match' will be used for pairing)
+  {id:101, topic:'science', type:'match', left:'Denaturation', right:'Change in protein structure often by heat or acid'},
+  {id:102, topic:'science', type:'match', left:'Aeration', right:'Incorporation of air to give volume (e.g., whisking)'},
+  {id:103, topic:'nutrition', type:'match', left:'Fibre', right:'Non-digestible carbohydrate important for gut health'},
+  {id:104, topic:'safety', type:'match', left:'Cross-contamination', right:'Transfer of harmful bacteria from one food/surface to another'},
+  {id:105, topic:'provenance', type:'match', left:'Seasonality', right:'When produce is at its natural harvest time'},
+  {id:106, topic:'skills', type:'match', left:'Brunoise', right:'Very small dice (about 2mm)'},
+  {id:107, topic:'choice', type:'match', left:'PAL', right:'Physical Activity Level'},
+  {id:108, topic:'nutrition', type:'match', left:'Saturated fat', right:'Usually solid at room temp; high intake linked to raised LDL cholesterol'}
+];
+
+// utility
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+let state = {questions:[], current:0, score:0, mode:'quiz', timer:null, timeLeft:0};
+
+document.getElementById('start').addEventListener('click', startGame);
+document.getElementById('shuffle').addEventListener('click', ()=>{shuffle(qbank); alert('Questions shuffled');});
+
+function startGame(){
+  const mode = document.getElementById('mode').value;
+  const topic = document.getElementById('topic').value;
+  const num = parseInt(document.getElementById('num').value,10);
+  state.mode = mode; state.current=0; state.score=0;
+  // filter questions by type & topic
+  let pool = qbank.filter(q => {
+    if(mode==='match') return q.type==='match' && (topic==='all' || q.topic===topic);
+    if(mode==='speed') return q.type==='mc' && (topic==='all' || q.topic===topic);
+    return q.type==='mc' && (topic==='all' || q.topic===topic);
+  });
+  if(pool.length===0){ document.getElementById('gameArea').innerHTML='<div class="card">No questions for that topic/mode. Try All topics.</div>'; return;}
+  pool = shuffle(pool).slice(0, Math.min(num,pool.length));
+  state.questions = pool;
+  if(mode==='speed'){ startTimer(30); document.getElementById('timer').classList.remove('hidden'); }
+  else{ stopTimer(); document.getElementById('timer').classList.add('hidden'); }
+  renderQuestion();
+}
+
+function renderQuestion(){
+  const area = document.getElementById('gameArea');
+  area.innerHTML='';
+  const q = state.questions[state.current];
+  if(!q){ area.innerHTML='<div class="card">Done! <div class="scoreline">Score: '+state.score+' / '+state.questions.length+'</div><button onclick="startGame()">Play again</button></div>'; stopTimer(); return; }
+  if(state.mode==='match'){ renderMatch(area); return; }
+  // MC question card
+  const card = document.createElement('div'); card.className='card';
+  const top = document.createElement('div'); top.className='question'; top.textContent='Q'+(state.current+1)+'. '+q.question;
+  card.appendChild(top);
+  const meta = document.createElement('div'); meta.className=''; meta.innerHTML='<span class="topic-badge">'+q.topic+'</span>';
+  card.appendChild(meta);
+  const answers = document.createElement('div'); answers.className='answers';
+  // shuffle options copy
+  const opts = shuffle(q.options.slice());
+  opts.forEach(opt=>{
+    const a = document.createElement('div'); a.className='answer'; a.textContent=opt;
+    a.addEventListener('click', ()=>{ handleAnswer(a,q); });
+    answers.appendChild(a);
+  });
+  card.appendChild(answers);
+  const scoreline = document.createElement('div'); scoreline.className='scoreline'; scoreline.textContent='Score: '+state.score+' / '+state.questions.length;
+  card.appendChild(scoreline);
+  area.appendChild(card);
+}
+
+function handleAnswer(el,q){
+  if(el.classList.contains('disabled')) return;
+  const options = document.querySelectorAll('.answer');
+  options.forEach(o=>o.classList.add('disabled'));
+  if(el.textContent===q.answer){
+    el.classList.add('correct'); state.score++;
+  } else{ el.classList.add('wrong');
+    // highlight correct
+    options.forEach(o=>{ if(o.textContent===q.answer) o.classList.add('correct'); });
+  }
+  // show explanation
+  const e = document.createElement('div'); e.className='explain'; e.innerHTML='<strong>Explanation:</strong> '+(q.explanation || '—');
+  document.getElementById('gameArea').appendChild(e);
+  // next after short delay (unless speed mode)
+  if(state.mode==='speed') {
+    // in speed mode, don't auto next; let user press Next
+    const btn = document.createElement('button'); btn.textContent='Next'; btn.style.marginTop='10px'; btn.addEventListener('click', ()=>{ state.current++; renderQuestion(); }); document.getElementById('gameArea').appendChild(btn);
+  } else {
+    setTimeout(()=>{ state.current++; renderQuestion(); }, 900);
+  }
+}
+
+function renderMatch(area){
+  const matches = state.questions;
+  const left = matches.map(m=>m.left);
+  const right = matches.map(m=>m.right);
+  shuffle(right);
+  const card = document.createElement('div'); card.className='card';
+  const heading = document.createElement('div'); heading.className='question'; heading.textContent='Match the terms to the correct definition';
+  card.appendChild(heading);
+  const grid = document.createElement('div'); grid.className='match-grid';
+  const colLeft = document.createElement('div'); colLeft.style.paddingRight='10px';
+  left.forEach((txt,i)=>{
+    const it = document.createElement('div'); it.className='match-item'; it.draggable=true; it.textContent=txt; it.dataset.leftIndex=i;
+    it.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', txt); });
+    colLeft.appendChild(it);
+  });
+  const colRight = document.createElement('div');
+  right.forEach((txt,i)=>{
+    const dro = document.createElement('div'); dro.className='match-item'; dro.dataset.rightText=txt; dro.textContent=txt;
+    dro.addEventListener('dragover', e=>e.preventDefault());
+    dro.addEventListener('drop', e=>{
+      e.preventDefault(); const dropped = e.dataTransfer.getData('text/plain');
+      handleMatchDrop(dropped, txt, card);
+    });
+    colRight.appendChild(dro);
+  });
+  grid.appendChild(colLeft); grid.appendChild(colRight);
+  card.appendChild(grid);
+  card.appendChild(document.createElement('hr'));
+  const info = document.createElement('div'); info.innerHTML='<small>Drag terms (left) onto definitions (right). Correct pairs will be highlighted. Score is number correct.</small>';
+  card.appendChild(info);
+  card.appendChild(document.createElement('div')).id='matchResult';
+  area.appendChild(card);
+}
+
+function handleMatchDrop(term, definition, card){
+  const correctPair = state.questions.find(m=>m.left===term && m.right===definition);
+  const resultDiv = card.querySelector('#matchResult') || card.appendChild(document.createElement('div'));
+  if(correctPair){
+    // mark matched element visually and remove from pool
+    const items = Array.from(card.querySelectorAll('.match-item'));
+    items.forEach(it=>{ if(it.textContent===term || it.textContent===definition) it.style.opacity=0.4; });
+    state.score++;
+    resultDiv.innerHTML = '<div class="explain">Correct! "'+term+'" = "'+definition+'"</div><div class="scoreline">Score: '+state.score+' / '+state.questions.length+'</div>';
+  } else {
+    resultDiv.innerHTML = '<div class="explain">Not a match. Try another.</div><div class="scoreline">Score: '+state.score+' / '+state.questions.length+'</div>';
+  }
+  // if all matched, show finish
+  if(state.score>=state.questions.length){
+    resultDiv.innerHTML += '<div style="margin-top:8px"><button onclick="startGame()">Play again</button></div>';
+  }
+}
+
+function startTimer(seconds){
+  stopTimer();
+  state.timeLeft = seconds;
+  document.getElementById('timer').textContent = state.timeLeft+'s';
+  state.timer = setInterval(()=>{
+    state.timeLeft--; document.getElementById('timer').textContent = state.timeLeft+'s';
+    if(state.timeLeft<=0){ stopTimer(); document.getElementById('gameArea').innerHTML = '<div class="card"><strong>Time up!</strong><div class="scoreline">Score: '+state.score+' / '+state.questions.length+'</div><button onclick="startGame()">Play again</button></div>'; }
+  },1000);
+}
+
+function stopTimer(){ if(state.timer) clearInterval(state.timer); state.timer=null; state.timeLeft=0; document.getElementById('timer').textContent=''; }
+
+// init small welcome
+document.getElementById('gameArea').innerHTML = '<div class="card"><h2>Welcome</h2><p>Choose a mode and topic, then press <strong>Start game</strong>. The game runs entirely in your browser. Good luck!</p></div>';
+</script>
+</body>
+</html>
